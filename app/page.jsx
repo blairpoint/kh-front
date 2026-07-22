@@ -293,6 +293,11 @@ function PortalContent() {
       setAuthError("Please specify a performance venue/event name first.");
       return;
     }
+    
+    // OPTIMISTIC UPDATE: Snap UI immediately for strict, lag-free response
+    setIsSetLive(true);
+    setArtistData(prev => ({ ...prev, liveStatus: 'Live', activeEvent: venueName.trim() }));
+    
     setAuthLoading(true);
     setAuthError('');
     try {
@@ -308,9 +313,12 @@ function PortalContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
+      // Verify and keep sync with actual response
       setArtistData(prev => ({ ...prev, liveStatus: 'Live', activeEvent: venueName.trim() }));
-      setIsSetLive(true);
     } catch (err) {
+      // ROLLBACK on failure
+      setIsSetLive(false);
+      setArtistData(prev => ({ ...prev, liveStatus: 'Offline', activeEvent: null }));
       setAuthError(err.message || "Failed to start performance set.");
     } finally {
       setAuthLoading(false);
@@ -318,6 +326,10 @@ function PortalContent() {
   };
 
   const handleGoOffline = async () => {
+    // OPTIMISTIC UPDATE: Snap UI immediately for strict, lag-free response
+    setIsSetLive(false);
+    setArtistData(prev => ({ ...prev, liveStatus: 'Offline', activeEvent: null }));
+
     setAuthLoading(true);
     setAuthError('');
     try {
@@ -332,9 +344,12 @@ function PortalContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
+      // Verify and keep sync with actual response
       setArtistData(prev => ({ ...prev, liveStatus: 'Offline', activeEvent: null }));
-      setIsSetLive(false);
     } catch (err) {
+      // ROLLBACK on failure
+      setIsSetLive(true);
+      setArtistData(prev => ({ ...prev, liveStatus: 'Live', activeEvent: venueName.trim() }));
       setAuthError(err.message || "Failed to stop performance set.");
     } finally {
       setAuthLoading(false);
