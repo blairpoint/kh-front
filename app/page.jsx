@@ -85,6 +85,54 @@ function PortalContent() {
     setPasswordInput('');
     sessionStorage.removeItem('kohartist_handshake');
     document.cookie = `kohartist_session=; path=/; max-age=0; SameSite=Lax`;
+    
+    // Broadcast local logout
+    const authChannel = new BroadcastChannel('kohartist_auth');
+    authChannel.postMessage({ type: 'logout' });
+    
+    // Clear server-side session in database and cookies
+    fetch('/api/artist/logout', { method: 'POST' }).catch(err => console.error("Root auto-logout failed:", err));
+  }, []);
+
+  // Configure BroadcastChannel cross-tab synchronization & unload tracking
+  useEffect(() => {
+    const authChannel = new BroadcastChannel('kohartist_auth');
+    
+    const handleAuthMessage = (event) => {
+      if (event.data?.type === 'logout') {
+        console.log("Logout event received from another tab. Logging out...");
+        setIsLoggedIn(false);
+        setArtistData(null);
+        setAuthStep('email');
+        setEmail('');
+        setPasswordInput('');
+        sessionStorage.removeItem('kohartist_handshake');
+        document.cookie = `kohartist_session=; path=/; max-age=0; SameSite=Lax`;
+      } else if (event.data?.type === 'login' && event.data?.artist) {
+        console.log("Login event received from another tab. Syncing session...");
+        setArtistData(event.data.artist);
+        setIsLoggedIn(true);
+        setIsSetLive(event.data.artist.liveStatus === 'Live');
+        setVenueName(event.data.artist.activeEvent || 'Main Event Stage');
+        sessionStorage.setItem('kohartist_handshake', 'active');
+      }
+    };
+
+    authChannel.addEventListener('message', handleAuthMessage);
+    
+    // Listen to unload/pagehide event to trigger logout fetch beacon and broadcast logout!
+    const handleUnload = () => {
+      navigator.sendBeacon('/api/artist/logout');
+      authChannel.postMessage({ type: 'logout' });
+    };
+    
+    window.addEventListener('pagehide', handleUnload);
+
+    return () => {
+      authChannel.removeEventListener('message', handleAuthMessage);
+      authChannel.close();
+      window.removeEventListener('pagehide', handleUnload);
+    };
   }, []);
 
   const handleLogOut = () => {
@@ -95,6 +143,13 @@ function PortalContent() {
     setPasswordInput('');
     sessionStorage.removeItem('kohartist_handshake');
     document.cookie = `kohartist_session=; path=/; max-age=0;${isSecure ? ' Secure;' : ''} SameSite=Lax`;
+    
+    // Broadcast logout to other active tabs
+    const authChannel = new BroadcastChannel('kohartist_auth');
+    authChannel.postMessage({ type: 'logout' });
+    
+    // Explicitly delete session on the backend
+    fetch('/api/artist/logout', { method: 'POST' }).catch(err => console.error("API logout trigger failed:", err));
   };
 
   const handshakeWithDatabase = async () => {
@@ -370,6 +425,10 @@ function PortalContent() {
       const sessionObj = { ...data.artist, sessionToken: data.sessionToken };
       sessionStorage.setItem('kohartist_handshake', 'active');
       document.cookie = `kohartist_session=${encodeURIComponent(JSON.stringify(sessionObj))}; path=/;${isSecure ? ' Secure;' : ''} SameSite=Lax`;
+      
+      // Broadcast login to other active tabs
+      const authChannel = new BroadcastChannel('kohartist_auth');
+      authChannel.postMessage({ type: 'login', artist: data.artist });
     } catch (err) {
       setAuthError(err.message || 'Authentication error.');
     } finally {
