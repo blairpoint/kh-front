@@ -1,0 +1,17 @@
+{
+  "prefix": "k",
+  "suffix": "hartist",
+  "fontFamily": "Space Grotesk",
+  "layout": "horizontal",
+  "pulseSpeed": "slow",
+  "ringStyle": "cyber",
+  "letterSpacing": 0,
+  "colorHeart": "#f05a28",
+  "colorRing": "#e2e8f0",
+  "colorInnerBg": "#080a0f",
+  "colorGlow": "#f05a28",
+  "colorText": "#ffffff",
+  "showGrid": true,
+  "darkTheme": true,
+  "isEyeballMode": true
+}
